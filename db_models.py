@@ -57,3 +57,19 @@ class TagRecord(Base):
 title_unique_index = Index(
     "ux_works_title", WorkRecord.title.collate("NOCASE"), unique=True
 )
+
+
+class UserRecord(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    username: Mapped[str] = mapped_column(String(32), unique=True)
+
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+
+    hashed_password: Mapped[str] = mapped_column(String(255))
+
+    role: Mapped[str] = mapped_column(String(20), default="user")
+
+    is_active: Mapped[bool] = mapped_column(default=True)

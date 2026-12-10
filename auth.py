@@ -1,5 +1,9 @@
 from typing import Annotated
 from fastapi import Depends, Header, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from db_models import UserRecord
+from pwdlib import PasswordHash
 
 # 仅供本地学习：客户端可以伪造 X-User-ID，不是真实身份认证。
 users = {
@@ -8,17 +12,48 @@ users = {
     3: {"id": 3, "username": "charlie", "role": "admin"},
 }
 
+
 def get_current_user(x_user_id: Annotated[int | None, Header()] = None) -> dict:
     if x_user_id is None or x_user_id not in users:
         raise HTTPException(status_code=401, detail="Authentication required")
     return users[x_user_id]
+
 
 def require_admin(user: Annotated[dict, Depends(get_current_user)]) -> dict:
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Admin permission required")
     return user
 
+
 def require_reviewer(user: Annotated[dict, Depends(get_current_user)]) -> dict:
     if user["role"] not in ["reviewer", "admin"]:
         raise HTTPException(status_code=403, detail="Reviewer permission required")
     return user
+
+
+from pwdlib import PasswordHash
+
+password_hash = PasswordHash.recommended()
+
+
+def get_password_hash(password: str) -> str:
+    return password_hash.hash(password)
+
+
+def verify_password(password: str, hashed_password: str) -> bool:
+    return password_hash.verify(password, hashed_password)
+
+
+def authenticate_user(db: Session, username: str, password: str) -> UserRecord | None:
+    user = db.scalar(select(UserRecord).where(UserRecord.username == username))
+    if user is None:
+        return None
+    if not verify_password(password, user.hashed_password):
+        return None
+    return UserRecord(
+        id=user.id,
+        username=user.username,
+        email=user.email,
+        role=user.role,
+        is_active=user.is_active,
+    )
