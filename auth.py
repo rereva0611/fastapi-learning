@@ -44,16 +44,21 @@ def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
 
 
+def get_user_by_email(db: Session, email: str) -> UserRecord | None: 
+    return db.scalar(select(UserRecord).where(UserRecord.email == email))
+
+
 def authenticate_user(db: Session, username: str, password: str) -> UserRecord | None:
     user = db.scalar(select(UserRecord).where(UserRecord.username == username))
+
     if user is None:
+        verify_password(password, DUMMY_HASH)
         return None
+
     if not verify_password(password, user.hashed_password):
         return None
-    return UserRecord(
-        id=user.id,
-        username=user.username,
-        email=user.email,
-        role=user.role,
-        is_active=user.is_active,
-    )
+
+    return user
+
+
+DUMMY_HASH = get_password_hash("dummy-password")
