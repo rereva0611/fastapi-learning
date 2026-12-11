@@ -4,6 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from db_models import UserRecord
 from pwdlib import PasswordHash
+import os
+import jwt
+from datetime import datetime, timedelta, timezone
 
 # 仅供本地学习：客户端可以伪造 X-User-ID，不是真实身份认证。
 users = {
@@ -44,7 +47,7 @@ def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
 
 
-def get_user_by_email(db: Session, email: str) -> UserRecord | None: 
+def get_user_by_email(db: Session, email: str) -> UserRecord | None:
     return db.scalar(select(UserRecord).where(UserRecord.email == email))
 
 
@@ -62,3 +65,22 @@ def authenticate_user(db: Session, username: str, password: str) -> UserRecord |
 
 
 DUMMY_HASH = get_password_hash("dummy-password")
+
+
+SECRET_KEY = os.environ["JWT_SECRET_KEY"]
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+
+
+def create_access_token(user_id: int) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+
+    payload = {"sub": str(user_id), "exp": expire}
+
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_access_token(token: str) -> dict:
+    return jwt.decode(
+        token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]}
+    )

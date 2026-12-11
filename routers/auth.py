@@ -4,10 +4,11 @@ from sqlalchemy.exc import IntegrityError
 from database import DBSession
 from db_models import UserRecord
 from user_models import UserCreate, UserResponse
-from auth import get_password_hash
 import sqlite3
 from user_models import UserCreate, UserResponse, UserLogin
 from auth import get_password_hash, authenticate_user
+from user_models import Token
+from auth import create_access_token
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -43,8 +44,7 @@ def register(user: UserCreate, db: DBSession):
 
         if code == sqlite3.SQLITE_CONSTRAINT_UNIQUE:
             raise HTTPException(
-                status_code=409,
-                detail="Username or email already exists"
+                status_code=409, detail="Username or email already exists"
             ) from exc
 
         raise
@@ -53,7 +53,7 @@ def register(user: UserCreate, db: DBSession):
     return record
 
 
-@router.post("/login", response_model=UserResponse)
+@router.post("/login", response_model=Token)
 def login(user: UserLogin, db: DBSession):
     authenticated_user = authenticate_user(db, user.username, user.password)
 
@@ -61,5 +61,5 @@ def login(user: UserLogin, db: DBSession):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     if not authenticated_user.is_active:
         raise HTTPException(status_code=403, detail="User account is inactive")
-    return authenticated_user
-    
+
+    return Token(access_token=create_access_token(authenticated_user.id))
