@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
-from auth import get_current_user, require_admin, require_reviewer
+from auth import CurrentUser, AdminUser, ReviewerUser
 from database import DBSession
 from db_models import WorkRecord, WorkTitleRecord, TagRecord
 from work_models import Work, WorkBrief, WorkCreate, WorkTitle, WorkUpdate
@@ -207,7 +207,7 @@ def get_work(work_id: WorkID, db: DBSession):
 
 @router.post("", response_model=Work, status_code=201)
 def create_work(
-    work: WorkCreate, db: DBSession, user: Annotated[dict, Depends(get_current_user)]
+    work: WorkCreate, db: DBSession, user: CurrentUser
 ):
     return save_db_works([work], db)[0]
 
@@ -216,7 +216,7 @@ def create_work(
 def batch_works(
     items: Annotated[list[WorkCreate], Body(min_length=1, max_length=100)],
     db: DBSession,
-    user: Annotated[dict, Depends(require_admin)],
+    user: AdminUser,
 ):
     return save_db_works(items, db)
 
@@ -229,7 +229,7 @@ def replace_work(
     work_id: WorkID,
     work: WorkCreate,
     db: DBSession,
-    user: Annotated[dict, Depends(require_reviewer)],
+    user: ReviewerUser,
 ):
     return update_db_record(db, get_record_or_404(db, work_id), work)
 
@@ -239,7 +239,7 @@ def update_work(
     work_id: WorkID,
     work: WorkUpdate,
     db: DBSession,
-    user: Annotated[dict, Depends(require_reviewer)],
+    user: ReviewerUser,
 ):
     record = get_record_or_404(db, work_id)
     current = to_work_response(record).model_dump(exclude={"id", "rating"})
@@ -262,7 +262,7 @@ def update_work(
 
 @router.delete("/{work_id}", status_code=204)
 def delete_work(
-    work_id: WorkID, db: DBSession, user: Annotated[dict, Depends(require_admin)]
+    work_id: WorkID, db: DBSession, user: AdminUser
 ):
     db.delete(get_record_or_404(db, work_id))
     db.commit()

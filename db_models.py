@@ -1,4 +1,4 @@
-from sqlalchemy import String, Text, Index, ForeignKey, Table, Column
+from sqlalchemy import String, Text, Index, ForeignKey, Table, Column, BigInteger
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -73,3 +73,25 @@ class UserRecord(Base):
     role: Mapped[str] = mapped_column(String(20), default="user")
 
     is_active: Mapped[bool] = mapped_column(default=True)
+
+
+class RefreshTokenRecord(Base):
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+
+    family_id: Mapped[str] = mapped_column(String(32), index=True)
+
+    created_at: Mapped[int] = mapped_column(BigInteger)
+
+    expires_at: Mapped[int] = mapped_column(BigInteger)
+
+    used_at: Mapped[int | None] = mapped_column(BigInteger)
+
+    revoked_at: Mapped[int | None] = mapped_column(BigInteger)
