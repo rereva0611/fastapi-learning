@@ -1,4 +1,4 @@
-from sqlalchemy import String, Text, Index, ForeignKey, Table, Column, BigInteger
+from sqlalchemy import BigInteger, Column, ForeignKey, Index, String, Table, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -54,9 +54,7 @@ class TagRecord(Base):
     )
 
 
-title_unique_index = Index(
-    "ux_works_title", WorkRecord.title.collate("NOCASE"), unique=True
-)
+Index("ux_works_title", WorkRecord.title.collate("NOCASE"), unique=True)
 
 
 class UserRecord(Base):

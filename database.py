@@ -1,11 +1,13 @@
 from typing import Annotated
+
 from fastapi import Depends
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
+
 from db_models import Base
 
 DATABASE_URL = "sqlite:///./yuri.db"
-engine = create_engine(DATABASE_URL, echo=True)
+engine = create_engine(DATABASE_URL, hide_parameters=True)
 
 
 @event.listens_for(engine, "connect")

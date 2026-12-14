@@ -1,19 +1,20 @@
 import sqlite3
 from typing import Annotated
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Response
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
+from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
-from auth import CurrentUser, AdminUser, ReviewerUser
+
+from auth import get_current_user, require_admin, require_reviewer
 from database import DBSession
-from db_models import WorkRecord, WorkTitleRecord, TagRecord
+from db_models import TagRecord, WorkRecord, WorkTitleRecord
 from work_models import Work, WorkBrief, WorkCreate, WorkTitle, WorkUpdate
 
 router = APIRouter(prefix="/works", tags=["Works"])
 WorkID = Annotated[int, Path(gt=0)]
-
-# 查询与响应转换
 
 
 def get_pagination(
@@ -47,9 +48,6 @@ def to_work_response(record: WorkRecord) -> Work:
             for alt in record.alternative_titles
         ],
     )
-
-
-# 写入与事务
 
 
 def commit_or_conflict(db: Session) -> None:
@@ -202,52 +200,42 @@ def get_work(work_id: WorkID, db: DBSession):
     return to_work_response(get_record_or_404(db, work_id))
 
 
-# POST
-
-
-@router.post("", response_model=Work, status_code=201)
-def create_work(
-    work: WorkCreate, db: DBSession, user: CurrentUser
-):
+@router.post(
+    "", response_model=Work, status_code=201, dependencies=[Depends(get_current_user)]
+)
+def create_work(work: WorkCreate, db: DBSession):
     return save_db_works([work], db)[0]
 
 
-@router.post("/batch", response_model=list[Work], status_code=201)
+@router.post(
+    "/batch",
+    response_model=list[Work],
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 def batch_works(
     items: Annotated[list[WorkCreate], Body(min_length=1, max_length=100)],
     db: DBSession,
-    user: AdminUser,
 ):
     return save_db_works(items, db)
 
 
-# PUT / PATCH
-
-
-@router.put("/{work_id}", response_model=Work)
-def replace_work(
-    work_id: WorkID,
-    work: WorkCreate,
-    db: DBSession,
-    user: ReviewerUser,
-):
+@router.put("/{work_id}", response_model=Work, dependencies=[Depends(require_reviewer)])
+def replace_work(work_id: WorkID, work: WorkCreate, db: DBSession):
     return update_db_record(db, get_record_or_404(db, work_id), work)
 
 
-@router.patch("/{work_id}", response_model=Work)
-def update_work(
-    work_id: WorkID,
-    work: WorkUpdate,
-    db: DBSession,
-    user: ReviewerUser,
-):
+@router.patch(
+    "/{work_id}", response_model=Work, dependencies=[Depends(require_reviewer)]
+)
+def update_work(work_id: WorkID, work: WorkUpdate, db: DBSession):
     record = get_record_or_404(db, work_id)
     current = to_work_response(record).model_dump(exclude={"id", "rating"})
     updates = work.model_dump(exclude_unset=True)
     try:
         validated = WorkCreate.model_validate({**current, **updates})
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise RequestValidationError(exc.errors()) from exc
     return update_db_record(
         db,
         record,
@@ -257,13 +245,7 @@ def update_work(
     )
 
 
-# DELETE
-
-
-@router.delete("/{work_id}", status_code=204)
-def delete_work(
-    work_id: WorkID, db: DBSession, user: AdminUser
-):
+@router.delete("/{work_id}", status_code=204, dependencies=[Depends(require_admin)])
+def delete_work(work_id: WorkID, db: DBSession):
     db.delete(get_record_or_404(db, work_id))
     db.commit()
-    return Response(status_code=204)

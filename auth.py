@@ -1,86 +1,56 @@
-from typing import Annotated
-from fastapi import Depends, HTTPException
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-from db_models import UserRecord
-from pwdlib import PasswordHash
+import hashlib
 import os
-import jwt
+import secrets
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Annotated
+
+import jwt
+from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
-from database import DBSession
 from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
-from db_models import RefreshTokenRecord
-import secrets
-import hashlib
-from sqlalchemy import update
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
-password_hash = PasswordHash.recommended()
-
-
-def get_password_hash(password: str) -> str:
-    return password_hash.hash(password)
-
-
-def verify_password(password: str, hashed_password: str) -> bool:
-    return password_hash.verify(password, hashed_password)
-
-
-def get_user_by_email(db: Session, email: str) -> UserRecord | None:
-    return db.scalar(select(UserRecord).where(UserRecord.email == email))
-
-
-def authenticate_user(db: Session, username: str, password: str) -> UserRecord | None:
-    user = db.scalar(select(UserRecord).where(UserRecord.username == username))
-
-    if user is None:
-        verify_password(password, DUMMY_HASH)
-        return None
-
-    if not verify_password(password, user.hashed_password):
-        return None
-
-    return user
-
-
-DUMMY_HASH = get_password_hash("dummy-password")
-
+from database import DBSession
+from db_models import RefreshTokenRecord, UserRecord
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 REFRESH_TOKEN_EXPIRE_DAYS = 7
 
+password_hash = PasswordHash.recommended()
+DUMMY_HASH = password_hash.hash("dummy-password")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 TokenDep = Annotated[str, Depends(oauth2_scheme)]
 
 
+def get_password_hash(password: str) -> str:
+    return password_hash.hash(password)
+
+
+def authenticate_user(db: Session, username: str, password: str) -> UserRecord | None:
+    user = db.scalar(select(UserRecord).where(UserRecord.username == username))
+
+    if user is None:
+        password_hash.verify(password, DUMMY_HASH)
+        return None
+
+    if not password_hash.verify(password, user.hashed_password):
+        return None
+
+    return user
+
+
 def create_access_token(user_id: int) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-
     payload = {"sub": str(user_id), "exp": expire}
-
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def create_refresh_token() -> str:
-    return secrets.token_urlsafe(32)
-
-
-def hash_refresh_token(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-def decode_access_token(token: str) -> dict:
-    return jwt.decode(
-        token, SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]}
-    )
-
-
 def get_current_user(token: TokenDep, db: DBSession) -> UserRecord:
-
     credentials_exception = HTTPException(
         status_code=401,
         detail="Invalid authentication credentials",
@@ -88,7 +58,12 @@ def get_current_user(token: TokenDep, db: DBSession) -> UserRecord:
     )
 
     try:
-        payload = decode_access_token(token)
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM],
+            options={"require": ["exp", "sub"]},
+        )
         user_id = int(payload["sub"])
 
         if not 0 < user_id <= 2**63 - 1:
@@ -111,24 +86,16 @@ def get_current_user(token: TokenDep, db: DBSession) -> UserRecord:
 CurrentUser = Annotated[UserRecord, Depends(get_current_user)]
 
 
-def require_admin(user: CurrentUser) -> UserRecord:
+def require_admin(user: CurrentUser) -> None:
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin permission required")
 
-    return user
-
-
-AdminUser = Annotated[UserRecord, Depends(require_admin)]
-
-
-def require_reviewer(user: CurrentUser) -> UserRecord:
+def require_reviewer(user: CurrentUser) -> None:
     if user.role not in ("admin", "reviewer"):
         raise HTTPException(status_code=403, detail="Reviewer permission required")
 
-    return user
-
-
-ReviewerUser = Annotated[UserRecord, Depends(require_reviewer)]
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def issue_refresh_token(
@@ -138,7 +105,7 @@ def issue_refresh_token(
     family_id: str | None = None,
     expires_at: int | None = None,
 ) -> str:
-    token = create_refresh_token()
+    token = secrets.token_urlsafe(32)
     now = int(time.time())
 
     record = RefreshTokenRecord(
@@ -151,8 +118,6 @@ def issue_refresh_token(
             if expires_at is None
             else expires_at
         ),
-        used_at=None,
-        revoked_at=None,
     )
 
     db.add(record)
@@ -186,7 +151,6 @@ def revoke_refresh_token(db: Session, token: str) -> None:
 
 
 def rotate_refresh_token(db: Session, token: str) -> tuple[str, str]:
-
     now = int(time.time())
     token_hash = hash_refresh_token(token)
 

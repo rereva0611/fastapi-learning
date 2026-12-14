@@ -1,35 +1,30 @@
-from typing import Literal, Self
-from pydantic import BaseModel, Field, field_validator, model_validator
+from typing import Annotated, Literal, Self
+
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
+
+
+def validate_title(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("Title cannot be blank")
+    return cleaned
+
+
+Title = Annotated[str, Field(min_length=1, max_length=200), AfterValidator(validate_title)]
 
 
 class WorkTitle(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: Title
     language: Literal["zh", "ja", "en"] = "zh"
-
-    @field_validator("title")
-    @classmethod
-    def validate_title(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise ValueError("Title cannot be blank")
-        return cleaned
 
 
 class WorkCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: Title
     original_title: str | None = None
     release_year: int | None = Field(default=None, ge=1900, le=2100)
     description: str = Field(default="", max_length=2000)
     tags: list[str] = Field(default_factory=list, max_length=10)
     alternative_titles: list[WorkTitle] = Field(default_factory=list)
-
-    @field_validator("title")
-    @classmethod
-    def validate_title(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise ValueError("Title cannot be blank")
-        return cleaned
 
     @field_validator("tags")
     @classmethod

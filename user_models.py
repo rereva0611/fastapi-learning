@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, EmailStr, ConfigDict
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class UserCreate(BaseModel):
@@ -14,11 +14,6 @@ class UserResponse(BaseModel):
     email: EmailStr
     role: str
     is_active: bool
-
-
-class UserLogin(BaseModel):
-    username: str = Field(min_length=1, max_length=32)
-    password: str = Field(min_length=1, max_length=128)
 
 
 class Token(BaseModel):
