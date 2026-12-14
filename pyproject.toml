@@ -13,3 +13,10 @@ dependencies = [
     "pymysql[rsa]>=1.2.4",
     "sqlalchemy>=2.0,<3",
 ]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+]
